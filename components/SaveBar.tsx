@@ -6,9 +6,15 @@ import { downloadCsv, makeAudit } from "@/lib/exportCsv";
 import { downloadPdf } from "@/lib/exportPdf";
 
 type Issue = { severity: string; message: string };
+
+type Result = {
+  name: string;
+  document: any;
+};
+
 const BTN = "rounded-lg border border-white/30 px-5 py-2.5 font-semibold text-white hover:bg-white/10 disabled:opacity-40";
 
-export default function SaveBar({ results, cross }: { results: any[]; cross: Issue[] }) {
+export default function SaveBar({ results, cross }: { results: Result[]; cross: Issue[] }) {
   const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [msg, setMsg] = useState("");
 
@@ -36,7 +42,9 @@ export default function SaveBar({ results, cross }: { results: any[]; cross: Iss
 
   function exportCsv() {
     downloadCsv(makeAudit(results.map((r) => ({ fileName: r.name, doc: r.document })), cross));
-  }  function exportPdf() {
+  }
+
+  function exportPdf() {
     downloadPdf(makeAudit(results.map((r) => ({ fileName: r.name, doc: r.document })), cross));
   }
 
