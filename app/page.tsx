@@ -365,7 +365,9 @@ export default function Home() {
 
         <div className="mt-8 grid gap-6 md:grid-cols-2">
           {results.map((r) => {
-            const review = r.document.low_confidence_fields;
+            const review = r.document.low_confidence_fields ?? [];
+            const needsHumanReview =
+              r.document.needs_human_review || review.length > 0;
 
             const noHs = r.issues.some((i) =>
               i.message.includes("missing HS"),
@@ -391,7 +393,7 @@ export default function Home() {
                     </p>
                   </div>
 
-                  {review.length > 0 && (
+                  {needsHumanReview && (
                     <span className="rounded-full bg-amber-200 px-3 py-1 text-xs font-semibold text-amber-900">
                       Needs human review
                     </span>
@@ -598,7 +600,7 @@ export default function Home() {
                   </table>
                 </div>
 
-                {(review.length > 0 || noHs) && (
+                {(needsHumanReview || noHs) && (
                   <div className="mt-4 flex flex-wrap gap-2">
                     {review.map((f) => (
                       <span
@@ -608,6 +610,12 @@ export default function Home() {
                         Check: {f}
                       </span>
                     ))}
+
+                    {needsHumanReview && review.length === 0 && (
+                      <span className="rounded-full bg-amber-100 px-2.5 py-1 text-xs text-amber-900">
+                        Visual quality requires manual review
+                      </span>
+                    )}
 
                     {noHs && (
                       <span className="rounded-full bg-slate-200 px-2.5 py-1 text-xs text-slate-600">
@@ -624,3 +632,4 @@ export default function Home() {
     </div>
   );
 }
+

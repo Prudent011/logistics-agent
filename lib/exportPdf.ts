@@ -1,4 +1,4 @@
-﻿import type { ExtractedDoc } from "./schema";
+import type { ExtractedDoc } from "./schema";
 import type { AuditData, AuditDoc } from "./exportCsv";
 import { matchLines, weightDiffers, compareQuantities } from "./validate";
 
@@ -281,7 +281,7 @@ export async function downloadPdf(a: AuditData) {
         !la || !lb
           ? "n/a"
           : quantity?.shouldFlag
-            ? "DIFFERENT - both dimensions"
+            ? "DIFFERENT - package and/or piece quantity"
             : "No quantity discrepancy flagged";
 
       return {

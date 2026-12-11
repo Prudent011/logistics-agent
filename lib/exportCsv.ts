@@ -1,4 +1,4 @@
-﻿import type { ExtractedDoc } from "./schema";
+import type { ExtractedDoc } from "./schema";
 import { matchLines, weightDiffers, compareQuantities } from "./validate";
 
 type Line = ExtractedDoc["line_items"][number];
@@ -184,7 +184,7 @@ export function buildAuditCsv(a: AuditData): string {
       const quantityResult = !la || !lb
         ? "n/a"
         : quantity?.shouldFlag
-          ? "DIFFERENT - both dimensions"
+          ? "DIFFERENT - package and/or piece quantity"
           : "No quantity discrepancy flagged";
 
       const w = same(la?.weight_kg, lb?.weight_kg, true);

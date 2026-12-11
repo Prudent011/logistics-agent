@@ -1,4 +1,4 @@
-﻿import type { ExtractedDoc } from "./schema";
+import type { ExtractedDoc } from "./schema";
 
 export type Issue = {
   severity: "error" | "warn";
@@ -57,7 +57,15 @@ export function validateDoc(doc: ExtractedDoc): Issue[] {
     });
   }
 
-  return issues;
+  const quantityIssues = issues.filter((issue) =>
+    issue.message.startsWith('Line "') &&
+    (issue.message.includes("package quantity (") ||
+      issue.message.includes("piece quantity ("))
+  );
+
+  const otherIssues = issues.filter((issue) => !quantityIssues.includes(issue));
+
+  return [...quantityIssues, ...otherIssues];
 }
 
 const norm = (value: string | null | undefined) =>
@@ -183,11 +191,7 @@ export function compareQuantities(
     pieceComparable,
     packageMismatch,
     pieceMismatch,
-    shouldFlag:
-      packageComparable &&
-      pieceComparable &&
-      packageMismatch &&
-      pieceMismatch,
+    shouldFlag: packageMismatch || pieceMismatch,
   };
 }
 
@@ -449,14 +453,23 @@ export function crossCheck(
     const quantityResult = compareQuantities(lineA, lineB);
 
     if (quantityResult.shouldFlag) {
+      const quantityDetails: string[] = [];
+
+      if (quantityResult.packageMismatch) {
+        quantityDetails.push(
+          `package quantity (${nameA}: ${lineA.package_quantity} ${lineA.package_unit ?? "packages"} vs ${nameB}: ${lineB.package_quantity} ${lineB.package_unit ?? "packages"})`,
+        );
+      }
+
+      if (quantityResult.pieceMismatch) {
+        quantityDetails.push(
+          `piece quantity (${nameA}: ${lineA.piece_quantity} ${lineA.piece_unit ?? "pieces"} vs ${nameB}: ${lineB.piece_quantity} ${lineB.piece_unit ?? "pieces"})`,
+        );
+      }
+
       issues.push({
         severity: "error",
-        message:
-          `Line "${lineA.description}": both package and piece quantities differ ` +
-          `(${nameA}: ${lineA.package_quantity} ${lineA.package_unit ?? "packages"}, ` +
-          `${lineB.package_quantity} ${lineB.package_unit ?? "packages"}; ` +
-          `${nameA}: ${lineA.piece_quantity} ${lineA.piece_unit ?? "pieces"}, ` +
-          `${lineB.piece_quantity} ${lineB.piece_unit ?? "pieces"})`,
+        message: `Line "${lineA.description}": ${quantityDetails.join("; ")}`,
         refs,
       });
     }
@@ -496,5 +509,14 @@ export function crossCheck(
     });
   }
 
-  return issues;
+  const quantityIssues = issues.filter((issue) =>
+    issue.message.startsWith('Line "') &&
+    (issue.message.includes("package quantity (") ||
+      issue.message.includes("piece quantity ("))
+  );
+
+  const otherIssues = issues.filter((issue) => !quantityIssues.includes(issue));
+
+  return [...quantityIssues, ...otherIssues];
 }
+

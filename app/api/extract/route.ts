@@ -17,10 +17,21 @@ GENERAL RULES:
 - Use null when a field is absent.
 - Never invent values or HS codes.
 - Convert weights to kg.
-- List uncertain or ambiguous fields in low_confidence_fields.
 - Distinguish between package quantities and individual piece quantities.
 - Do not treat cartons, boxes or pallets as individual pieces.
 - Do not assume a quantity's unit if the document does not state or clearly establish it.
+
+VISUAL QUALITY AND HUMAN REVIEW:
+- Carefully inspect the visual clarity of every field before extracting it, especially handwritten or printed numbers and package counts.
+- Watch for text partially covered by ink stamps, seals, signatures, creases, folds, glare, shadows, blur, cropping, low contrast or overlapping marks.
+- If any field is partially obscured or its exact value cannot be read confidently, set needs_human_review to true.
+- Add the exact affected field name to low_confidence_fields.
+- For line items, use indexed names such as "line_items[0].package_quantity", "line_items[1].piece_quantity" or "line_items[0].weight_kg".
+- For header fields, use their exact JSON field names, such as "container_number" or "total_gross_weight_kg".
+- Never silently guess or turn an uncertain digit into a confident reading.
+- If a value is partly readable, preserve it only as a tentative extraction and flag its field for human review. If it cannot be read reliably, use null.
+- Set needs_human_review to false only when no extracted field requires visual or ambiguity review.
+- Whenever low_confidence_fields contains one or more entries, needs_human_review must be true.
 
 DOCUMENT HEADER FIELDS:
 - doc_type: BILL_OF_LADING, COMMERCIAL_INVOICE or CUSTOMS_MANIFEST.
@@ -97,6 +108,7 @@ Return ONLY a valid JSON object with EXACTLY these keys:
       "unit_price": null
     }
   ],
+  "needs_human_review": false,
   "low_confidence_fields": []
 }
 
@@ -219,3 +231,4 @@ export async function POST(req: Request) {
     );
   }
 }
+

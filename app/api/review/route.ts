@@ -25,9 +25,12 @@ QUANTITY RULES:
 - Cartons must only be compared with cartons or equivalent package units.
 - Pieces must only be compared with pieces or equivalent individual units.
 - Never compare 400 cartons directly with 4,000 pieces.
-- Only report a quantity discrepancy when BOTH comparable package quantities AND comparable piece quantities are available and BOTH disagree.
-- If only one quantity dimension is available, do not report a quantity mismatch.
-- If the units are unclear or incompatible, do not report a definite mismatch.
+- A confirmed mismatch in either comparable package quantities OR comparable piece quantities is sufficient to report a quantity discrepancy.
+- Do not require both package and piece quantities to be available or different.
+- If package quantities differ, report the package quantity discrepancy even when piece quantities are unavailable.
+- If piece quantities differ, report the piece quantity discrepancy even when package quantities are unavailable.
+- If a quantity dimension is missing from either document, treat that dimension as unavailable, not as a mismatch.
+- If the units are unclear or incompatible, do not report a definite mismatch for that dimension.
 - Do not assume that a generic quantity represents cartons or pieces.
 
 TO ORDER BILL OF LADING:
@@ -66,8 +69,14 @@ OTHER CHECKS:
 - Do not treat a field that normally appears on only one document type as missing information or a discrepancy.
 - Do not claim that a difference is an error merely because formatting, punctuation or abbreviations differ.
 
+HUMAN REVIEW:
+- Respect needs_human_review and low_confidence_fields supplied with the extracted documents.
+- If a field is flagged for human review because of stamps, creases, glare, blur, cropping or other visual obstruction, do not treat its uncertain reading as a confirmed discrepancy.
+- Identify the affected field in the review note when relevant.
+- Do not silently resolve uncertain digits or override a human-review warning with an assumed value.
+
 CONFIDENCE:
-- "likely": a clear discrepancy supported by both documents.
+- "likely": a clear discrepancy supported by both documents and not dependent on an uncertain reading.
 - "possible": a difference that may need human verification or could have a legitimate explanation.
 
 Return ONLY valid JSON in this exact shape:
@@ -193,3 +202,4 @@ export async function POST(req: Request) {
     );
   }
 }
+

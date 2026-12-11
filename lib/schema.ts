@@ -35,7 +35,9 @@ export const DocumentSchema = z.object({
   total_value: z.number().nullable(),
   currency: z.string().nullable(),
   line_items: z.array(LineItemSchema),
+  needs_human_review: z.boolean().optional().default(false),
   low_confidence_fields: z.array(z.string()).describe("Field names you are unsure about (blurry, ambiguous, inferred)"),
 });
 
 export type ExtractedDoc = z.infer<typeof DocumentSchema>;
+
