@@ -18,7 +18,7 @@ export default function SaveBar({ results, cross }: { results: Result[]; cross: 
   const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [msg, setMsg] = useState("");
 
-  if (results.length !== 2) return null;
+  if (results.length < 2) return null;
 
   async function save() {
     setState("saving");

@@ -1,14 +1,12 @@
-import type { ExtractedDoc } from "./schema";
 import type { AuditData, AuditDoc } from "./exportCsv";
-import { matchLines, weightDiffers, compareQuantities } from "./validate";
 
-type Line = ExtractedDoc["line_items"][number];
 type RGB = [number, number, number];
 
 const NAMES: Record<string, string> = {
   BILL_OF_LADING: "Bill of Lading",
   COMMERCIAL_INVOICE: "Commercial invoice",
   CUSTOMS_MANIFEST: "Customs manifest",
+  PACKING_LIST: "Packing List",
 };
 
 const FLAGS: Record<string, string[]> = {
@@ -34,32 +32,6 @@ const dash = (v: unknown) =>
 const num = (v: number | null | undefined) =>
   v === null || v === undefined ? "-" : v.toLocaleString("en-US");
 
-const digits = (s: string | null | undefined) =>
-  (s ?? "").replace(/\D/g, "");
-
-const cmp = (
-  x: number | null | undefined,
-  y: number | null | undefined,
-  weight = false,
-) =>
-  x == null || y == null
-    ? "n/a"
-    : (weight ? !weightDiffers(x, y) : x === y)
-      ? "OK"
-      : "DIFFERENT";
-
-const hsCmp = (
-  x: string | null | undefined,
-  y: string | null | undefined,
-) => {
-  const p = digits(x);
-  const q = digits(y);
-
-  if (!p || !q) return "n/a";
-
-  const n = Math.min(p.length, q.length);
-  return p.slice(0, n) === q.slice(0, n) ? "OK" : "DIFFERENT";
-};
 
 export async function downloadPdf(a: AuditData) {
   const { jsPDF } = await import("jspdf");
@@ -69,9 +41,6 @@ export async function downloadPdf(a: AuditData) {
   const W = doc.internal.pageSize.getWidth();
   const H = doc.internal.pageSize.getHeight();
   const M = 40;
-
-  const d1 = a.docs[0]?.doc;
-  const d2 = a.docs[1]?.doc;
   const flagged = a.status === "Flagged";
 
   // Header band
@@ -152,13 +121,12 @@ export async function downloadPdf(a: AuditData) {
 
   const field = (label: string, get: (d: AuditDoc) => unknown) => [
     label,
-    a.docs[0] ? dash(get(a.docs[0])) : "-",
-    a.docs[1] ? dash(get(a.docs[1])) : "-",
+    ...a.docs.map((entry) => dash(get(entry))),
   ];
 
   autoTable(doc, {
     startY: y,
-    head: [["Field", "Document 1", "Document 2"]],
+    head: [["Field", ...a.docs.map((_, i) => `Document ${i + 1}`)]],
     body: [
       field("Document type", (d) => NAMES[d.doc.doc_type] ?? d.doc.doc_type),
       field("File", (d) => d.fileName),
@@ -187,7 +155,7 @@ export async function downloadPdf(a: AuditData) {
     styles: tableStyles,
     headStyles,
     columnStyles: {
-      0: { cellWidth: 110, fontStyle: "bold" },
+      0: { cellWidth: 105, fontStyle: "bold" },
     },
     margin: { left: M, right: M },
     didParseCell: (h) => {
@@ -208,7 +176,6 @@ export async function downloadPdf(a: AuditData) {
   });
 
   after();
-
   // Discrepancies
   title("Discrepancies");
 
@@ -240,229 +207,55 @@ export async function downloadPdf(a: AuditData) {
     after();
   }
 
-  // Line item comparisons
-  if (d1 && d2) {
-    title("Line item comparison");
+  // Line items grouped by document
+  title("Line items by document");
 
-    const { pairs, unmatchedB } = matchLines(d1, d2);
+  a.docs.forEach((entry, index) => {
+    title(`Document ${index + 1}: ${entry.fileName}`);
 
-    const all: [Line | null, Line | null][] = [
-      ...pairs,
-      ...unmatchedB.map((lb) => [null, lb] as [null, Line]),
-    ];
-
-    const quantityData = all.map(([la, lb]) => {
-      const quantity =
-        la && lb ? compareQuantities(la, lb) : null;
-
-      const packageStatus =
-        !la || !lb
-          ? "n/a"
-          : la.package_quantity == null || lb.package_quantity == null
-            ? "n/a"
-            : quantity?.packageComparable
-              ? quantity.packageMismatch
-                ? "DIFFERENT"
-                : "OK"
-              : "Unit unavailable";
-
-      const pieceStatus =
-        !la || !lb
-          ? "n/a"
-          : la.piece_quantity == null || lb.piece_quantity == null
-            ? "n/a"
-            : quantity?.pieceComparable
-              ? quantity.pieceMismatch
-                ? "DIFFERENT"
-                : "OK"
-              : "Unit unavailable";
-
-      const quantityResult =
-        !la || !lb
-          ? "n/a"
-          : quantity?.shouldFlag
-            ? "DIFFERENT - package and/or piece quantity"
-            : "No quantity discrepancy flagged";
-
-      return {
-        item: dash(la?.description ?? lb?.description),
-        package1: dash(la?.package_quantity),
-        packageUnit1: dash(la?.package_unit),
-        package2: dash(lb?.package_quantity),
-        packageUnit2: dash(lb?.package_unit),
-        packageStatus,
-        piece1: dash(la?.piece_quantity),
-        pieceUnit1: dash(la?.piece_unit),
-        piece2: dash(lb?.piece_quantity),
-        pieceUnit2: dash(lb?.piece_unit),
-        pieceStatus,
-        quantityResult,
-      };
-    });
-
-    // Package quantities
-    title("Package quantity comparison");
+    const body = entry.doc.line_items.length === 0
+      ? [["No line items extracted", "-", "-", "-", "-", "-", "-", "-"]]
+      : entry.doc.line_items.map((item) => [
+          dash(item.description),
+          num(item.package_quantity),
+          dash(item.package_unit),
+          num(item.piece_quantity),
+          dash(item.piece_unit),
+          num(item.quantity),
+          num(item.weight_kg),
+          dash(item.hs_code),
+        ]);
 
     autoTable(doc, {
       startY: y,
       head: [[
         "Item",
-        "Doc 1 packages",
-        "Doc 1 unit",
-        "Doc 2 packages",
-        "Doc 2 unit",
-        "Comparison",
+        "Packages",
+        "Package unit",
+        "Pieces",
+        "Piece unit",
+        "Qty",
+        "Kg",
+        "HS code",
       ]],
-      body: quantityData.map((r) => [
-        r.item,
-        r.package1,
-        r.packageUnit1,
-        r.package2,
-        r.packageUnit2,
-        r.packageStatus,
-      ]),
-      theme: "grid",
-      styles: tableStyles,
-      headStyles,
-      margin: { left: M, right: M },
-      didParseCell: (h) => {
-        if (h.section !== "body") return;
-        const value = (h.row.raw as unknown as string[])[5];
-        if (value === "DIFFERENT") {
-          h.cell.styles.fillColor = ORANGE_BG;
-        }
-      },
-    });
-
-    after();
-
-    // Piece quantities
-    title("Piece quantity comparison");
-
-    autoTable(doc, {
-      startY: y,
-      head: [[
-        "Item",
-        "Doc 1 pieces",
-        "Doc 1 unit",
-        "Doc 2 pieces",
-        "Doc 2 unit",
-        "Comparison",
-      ]],
-      body: quantityData.map((r) => [
-        r.item,
-        r.piece1,
-        r.pieceUnit1,
-        r.piece2,
-        r.pieceUnit2,
-        r.pieceStatus,
-      ]),
-      theme: "grid",
-      styles: tableStyles,
-      headStyles,
-      margin: { left: M, right: M },
-      didParseCell: (h) => {
-        if (h.section !== "body") return;
-        const value = (h.row.raw as unknown as string[])[5];
-        if (value === "DIFFERENT") {
-          h.cell.styles.fillColor = ORANGE_BG;
-        }
-      },
-    });
-
-    after();
-
-    // Overall quantity decision
-    title("Quantity audit decision");
-
-    autoTable(doc, {
-      startY: y,
-      head: [["Item", "Quantity audit result"]],
-      body: quantityData.map((r) => [
-        r.item,
-        r.quantityResult,
-      ]),
-      theme: "grid",
-      styles: tableStyles,
-      headStyles,
-      margin: { left: M, right: M },
-      didParseCell: (h) => {
-        if (h.section !== "body") return;
-        const value = (h.row.raw as unknown as string[])[1];
-        if (value.startsWith("DIFFERENT")) {
-          h.cell.styles.fillColor = ORANGE_BG;
-          h.cell.styles.fontStyle = "bold";
-        }
-      },
-    });
-
-    after();
-
-    // Weight and HS code comparison
-    title("Weight and HS code comparison");
-
-    const detailData = all.map(([la, lb]) => {
-      const w = cmp(la?.weight_kg, lb?.weight_kg, true);
-      const h = hsCmp(la?.hs_code, lb?.hs_code);
-
-      const result = !la
-        ? "Only on Doc 2"
-        : !lb
-          ? "Only on Doc 1"
-          : w === "DIFFERENT" || h === "DIFFERENT"
-            ? "DIFFERENT"
-            : "OK";
-
-      return [
-        dash(la?.description ?? lb?.description),
-        dash(la?.weight_kg),
-        dash(lb?.weight_kg),
-        w,
-        dash(la?.hs_code),
-        dash(lb?.hs_code),
-        h,
-        result,
-      ];
-    });
-
-    autoTable(doc, {
-      startY: y,
-      head: [[
-        "Item",
-        "Kg 1",
-        "Kg 2",
-        "Weight",
-        "HS code 1",
-        "HS code 2",
-        "HS comparison",
-        "Result",
-      ]],
-      body: detailData,
+      body,
       theme: "grid",
       styles: {
         fontSize: 7.5,
         cellPadding: 3,
         lineColor: [210, 214, 224],
         lineWidth: 0.5,
+        overflow: "linebreak",
       },
       headStyles,
       margin: { left: M, right: M },
-      didParseCell: (h) => {
-        if (h.section !== "body") return;
-
-        const row = h.row.raw as unknown as string[];
-        if (row[7] !== "OK") {
-          h.cell.styles.fillColor = ORANGE_BG;
-          if (h.column.index === 7) {
-            h.cell.styles.fontStyle = "bold";
-          }
-        }
+      columnStyles: {
+        0: { cellWidth: 125 },
       },
     });
 
     after();
-  }
-
+  });
   // Footer on every page
   const pages = doc.getNumberOfPages();
 
@@ -489,3 +282,7 @@ export async function downloadPdf(a: AuditData) {
     `audit-${a.trackingId.replace(/[^A-Za-z0-9_-]/g, "")}-${day}.pdf`,
   );
 }
+
+
+
+

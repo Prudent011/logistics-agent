@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { ExtractedDoc } from "@/lib/schema";
-import { crossCheck, type Issue } from "@/lib/validate";
+import { reconcileDocuments, type Issue } from "@/lib/validate";
 import SaveBar from "@/components/SaveBar";
 import AiReview from "@/components/AiReview";
 
@@ -20,6 +20,7 @@ const DOC: Record<string, string> = {
   BILL_OF_LADING: "Bill of Lading",
   COMMERCIAL_INVOICE: "Commercial invoice",
   CUSTOMS_MANIFEST: "Customs manifest",
+  PACKING_LIST: "Packing List",
 };
 
 const kg = (n: number | null | undefined) =>
@@ -117,25 +118,38 @@ export default function Home() {
   function addFiles(list: FileList | null) {
     if (!list) return;
 
-    setFiles(
-      Array.from(list)
-        .filter((f) =>
-          [
-            "application/pdf",
-            "image/jpeg",
-            "image/png",
-            "image/webp",
-          ].includes(f.type),
-        )
-        .slice(0, 2),
+    const selected = Array.from(list).filter((f) =>
+      [
+        "application/pdf",
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+      ].includes(f.type),
     );
 
     setResults([]);
     setCross([]);
-    setError("");
+
+    if (selected.length > 5) {
+      setFiles([]);
+      setError("Please select no more than 5 documents per audit.");
+      return;
+    }
+
+    setFiles(selected);
+    setError(
+      selected.length < 2
+        ? "Select at least 2 supported documents to run an audit."
+        : "",
+    );
   }
 
   async function run() {
+    if (files.length < 2 || files.length > 5) {
+      setError("Select between 2 and 5 documents before running an audit.");
+      return;
+    }
+
     setLoading(true);
     setError("");
 
@@ -144,16 +158,12 @@ export default function Home() {
 
       setResults(out);
 
-      setCross(
-        out.length === 2
-          ? [
-              ...crossCheck(out[0].document, out[1].document),
-              ...out.flatMap((r) =>
-                r.issues.filter((i) => i.severity === "error"),
-              ),
-            ]
-          : [],
-      );
+      setCross([
+        ...reconcileDocuments(out.map((r) => r.document)),
+        ...out.flatMap((r) =>
+          r.issues.filter((i) => i.severity === "error"),
+        ),
+      ]);
     } catch (e: any) {
       setError(e.message);
     }
@@ -176,16 +186,28 @@ export default function Home() {
       ),
     );
 
-  const a = results[0]?.document;
-  const b = results[1]?.document;
+  const weightAnchorIndex = Math.max(
+    results.findIndex((r) => r.document.doc_type === "BILL_OF_LADING"),
+    0,
+  );
 
-  const delta =
-    a?.total_gross_weight_kg != null &&
-    b?.total_gross_weight_kg != null
-      ? Math.abs(
-          a.total_gross_weight_kg - b.total_gross_weight_kg,
-        )
-      : null;
+  const weightAnchor = results[weightAnchorIndex]?.document;
+
+  const weightSummary = results.map((r, index) => ({
+    name: r.name,
+    label: DOC[r.document.doc_type] ?? r.document.doc_type,
+    weight: r.document.total_gross_weight_kg,
+    difference:
+      index !== weightAnchorIndex &&
+      weightAnchor?.total_gross_weight_kg != null &&
+      r.document.total_gross_weight_kg != null
+        ? Math.abs(
+            weightAnchor.total_gross_weight_kg -
+              r.document.total_gross_weight_kg,
+          )
+        : null,
+    isAnchor: index === weightAnchorIndex,
+  }));
 
   return (
     <div
@@ -219,8 +241,7 @@ export default function Home() {
         </h1>
 
         <p className="mt-4 max-w-xl text-slate-400">
-          Drop a Bill of Lading and its invoice. The agent reads both
-          and flags anything that doesn't match.
+          Upload 2-5 shipping documents. The agent cross-checks all supplied document types, identifies discrepancies, and highlights anything that needs human review.
         </p>
 
         <label
@@ -264,7 +285,7 @@ export default function Home() {
           ) : (
             <div>
               <p style={HEAD} className="text-lg font-medium">
-                Drop two PDFs here
+                Drop 2-5 shipping documents here
               </p>
               <p className="mt-1 text-sm text-slate-400">
                 or click to choose them
@@ -291,7 +312,7 @@ export default function Home() {
           </p>
         )}
 
-        {results.length === 2 && cross.length > 0 && (
+        {results.length >= 2 && cross.length > 0 && (
           <section
             className="mt-10 rounded-2xl border border-orange-400/40 p-6 md:p-8"
             style={{ background: "#1e1b3a" }}
@@ -303,23 +324,25 @@ export default function Home() {
               {`Discrepancies found (${cross.length})`}
             </p>
 
-            {weightBad && a && b && delta != null && (
+            {weightBad && (
               <div className="mt-6 grid gap-6 md:grid-cols-3">
-                <Figure
-                  label={DOC[a.doc_type] ?? "Document 1"}
-                  value={kg(a.total_gross_weight_kg)}
-                />
-
-                <Figure
-                  label={DOC[b.doc_type] ?? "Document 2"}
-                  value={kg(b.total_gross_weight_kg)}
-                />
-
-                <Figure
-                  label="Difference"
-                  value={kg(delta)}
-                  hot
-                />
+                {weightSummary.map((item, index) => (
+                  <div key={`${item.name}-${index}`}>
+                    <Figure
+                      label={item.isAnchor ? `${item.label} (reference)` : item.label}
+                      value={kg(item.weight)}
+                    />
+                    {item.difference != null && (
+                      <div className="mt-3">
+                        <Figure
+                          label="Difference vs reference"
+                          value={kg(item.difference)}
+                          hot
+                        />
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
             )}
 
@@ -331,7 +354,7 @@ export default function Home() {
           </section>
         )}
 
-        {results.length === 2 && cross.length === 0 && (
+        {results.length >= 2 && cross.length === 0 && (
           <section className="mt-10 rounded-2xl border border-emerald-400/40 bg-emerald-500/10 p-6 md:p-8">
             <p
               style={HEAD}
@@ -350,13 +373,13 @@ export default function Home() {
 
         {results.length === 1 && (
           <p className="mt-8 text-slate-400">
-            Add the second document to run the comparison.
+            Add at least one more document to run the audit.
           </p>
         )}
 
         <SaveBar results={results} cross={cross} />
 
-        {results.length === 2 && (
+        {results.length >= 2 && (
           <AiReview
             key={files.map((f) => f.name).join("|")}
             files={files}
@@ -632,4 +655,7 @@ export default function Home() {
     </div>
   );
 }
+
+
+
 

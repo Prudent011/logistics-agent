@@ -1,4 +1,4 @@
-﻿import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI } from "@google/genai";
 import { NextResponse } from "next/server";
 import { checkAuth } from "@/lib/auth";
 
@@ -8,7 +8,7 @@ const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const FALLBACK_MODEL = "gemini-3.8-flash";
 
-const PROMPT = `You are reviewing two shipping documents belonging to the same shipment.
+const PROMPT = `You are reviewing 2–5 shipping documents belonging to the same shipment. Review every supplied document and compare relevant fields across all documents.
 
 Act as a careful document auditor. Identify genuine inconsistencies that a customs broker should investigate. Do not manufacture discrepancies.
 
@@ -84,8 +84,12 @@ Return ONLY valid JSON in this exact shape:
   "findings": [
     {
       "field": "field name",
-      "document_1": "value from document 1 or Not available",
-      "document_2": "value from document 2 or Not available",
+      "documents": [
+        {
+          "name": "exact uploaded filename",
+          "value": "value from that document or Not available"
+        }
+      ],
       "confidence": "likely",
       "note": "short explanation"
     }
@@ -138,12 +142,29 @@ export async function POST(req: Request) {
 
   try {
     const form = await req.formData();
-    const f1 = form.get("file1");
-    const f2 = form.get("file2");
+    const files = form.getAll("files");
 
-    if (!(f1 instanceof File) || !(f2 instanceof File)) {
+    if (
+      files.length < 2 ||
+      files.length > 5 ||
+      !files.every((file) => file instanceof File)
+    ) {
       return NextResponse.json(
-        { error: "Two PDF files are required" },
+        { error: "Between 2 and 5 documents are required" },
+        { status: 400 },
+      );
+    }
+
+    const validTypes = [
+      "application/pdf",
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+    ];
+
+    if (!files.every((file) => validTypes.includes((file as File).type))) {
+      return NextResponse.json(
+        { error: "Only PDF, JPEG, PNG and WEBP documents are supported" },
         { status: 400 },
       );
     }
@@ -151,25 +172,27 @@ export async function POST(req: Request) {
     const b64 = async (file: File) =>
       Buffer.from(await file.arrayBuffer()).toString("base64");
 
+    const encodedFiles = await Promise.all(
+      (files as File[]).map(async (file) => ({
+        file,
+        data: await b64(file),
+      })),
+    );
+
     const response = await generateWithRetry({
       contents: [
         {
           role: "user",
           parts: [
-            { text: "Document 1:" },
-            {
-              inlineData: {
-                mimeType: f1.type,
-                data: await b64(f1),
+            ...encodedFiles.flatMap(({ file, data }, index) => [
+              { text: `Document ${index + 1} - filename: ${file.name}` },
+              {
+                inlineData: {
+                  mimeType: file.type,
+                  data,
+                },
               },
-            },
-            { text: "Document 2:" },
-            {
-              inlineData: {
-                mimeType: f2.type,
-                data: await b64(f2),
-              },
-            },
+            ]),
             { text: PROMPT },
           ],
         },

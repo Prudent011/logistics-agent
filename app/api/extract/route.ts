@@ -34,7 +34,8 @@ VISUAL QUALITY AND HUMAN REVIEW:
 - Whenever low_confidence_fields contains one or more entries, needs_human_review must be true.
 
 DOCUMENT HEADER FIELDS:
-- doc_type: BILL_OF_LADING, COMMERCIAL_INVOICE or CUSTOMS_MANIFEST.
+- doc_type: BILL_OF_LADING, COMMERCIAL_INVOICE, CUSTOMS_MANIFEST or PACKING_LIST.
+- PACKING_LIST is a distinct document type describing package contents, package counts, item quantities and weights. Do not classify a Packing List as a Customs Manifest.
 - doc_number: document number. For a commercial invoice, this is the Invoice Number.
 - tracking_id: B/L, container or shipment tracking reference, only when clearly identified.
 - shipper: shipper/exporter name.
@@ -231,4 +232,5 @@ export async function POST(req: Request) {
     );
   }
 }
+
 

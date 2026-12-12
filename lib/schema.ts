@@ -1,4 +1,4 @@
-﻿import { z } from "zod";
+import { z } from "zod";
 
 export const LineItemSchema = z.object({
   description: z.string(),
@@ -13,7 +13,7 @@ export const LineItemSchema = z.object({
 });
 
 export const DocumentSchema = z.object({
-  doc_type: z.enum(["BILL_OF_LADING", "COMMERCIAL_INVOICE", "CUSTOMS_MANIFEST"]),
+  doc_type: z.enum(["BILL_OF_LADING", "COMMERCIAL_INVOICE", "CUSTOMS_MANIFEST", "PACKING_LIST"]),
   doc_number: z.string().nullable(),
   tracking_id: z.string().nullable().describe("Container, B/L, or tracking number"),
   shipper: z.string().nullable(),
@@ -40,4 +40,5 @@ export const DocumentSchema = z.object({
 });
 
 export type ExtractedDoc = z.infer<typeof DocumentSchema>;
+
 

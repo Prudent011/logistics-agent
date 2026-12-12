@@ -1,4 +1,4 @@
-
+﻿
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -52,7 +52,7 @@ export default function History() {
       <main className="mx-auto max-w-4xl px-6 pb-20">
         {error && <p className="rounded-lg border border-red-400/40 bg-red-500/10 p-3 text-red-200">{error}</p>}
         {!rows && !error && <p className="text-slate-400">Loading...</p>}
-        {rows && rows.length === 0 && <p className="text-slate-400">Nothing saved yet. Check two documents and save the shipment.</p>}
+        {rows && rows.length === 0 && <p className="text-slate-400">Nothing saved yet. Check 2-5 shipping documents and save the shipment.</p>}
         <div>
           {rows?.map((s) => (
             <section key={s.id} className="border-t border-white/10 py-6">

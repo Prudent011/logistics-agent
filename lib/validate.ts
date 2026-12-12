@@ -15,6 +15,7 @@ const NAMES: Record<string, string> = {
   BILL_OF_LADING: "Bill of Lading",
   COMMERCIAL_INVOICE: "Invoice",
   CUSTOMS_MANIFEST: "Manifest",
+  PACKING_LIST: "Packing List",
 };
 
 export function validateDoc(doc: ExtractedDoc): Issue[] {
@@ -256,15 +257,15 @@ function exportReferenceMatches(
   references: string | null | undefined,
   invoiceNumber: string | null | undefined,
 ) {
-  const reference = compact(references);
+  const reference = (references ?? "").toUpperCase();
   const invoice = compact(invoiceNumber);
 
-  if (!reference || !invoice) return true;
+  if (!reference.trim() || !invoice) return true;
 
-  // Export references can contain multiple reference numbers.
-  return reference.includes(invoice);
+  // Match the complete invoice identifier, allowing separators between characters.
+  const pattern = invoice.split("").join("[^A-Z0-9]*");
+  return new RegExp(`(^|[^A-Z0-9])${pattern}($|[^A-Z0-9])`).test(reference);
 }
-
 function freightConflict(
   incoterms: string | null | undefined,
   freightTerms: string | null | undefined,
@@ -335,7 +336,7 @@ export function crossCheck(
   const other =
     bol === a ? b : bol === b ? a : null;
 
-  if (bol && other && isToOrder(bol.consignee)) {
+  if (bol && other && isToOrder(bol.consignee) && other.doc_type === "COMMERCIAL_INVOICE") {
     const invoiceParty =
       other.buyer ?? other.consignee;
 
@@ -345,7 +346,7 @@ export function crossCheck(
         message: `To Order shipment: invoice buyer/consignee differs from Bill of Lading Notify Party (${invoiceParty} vs ${bol.notify_party})`,
       });
     }
-  } else if (partiesDiffer(a.consignee, b.consignee)) {
+  } else if (!(bol && other && isToOrder(bol.consignee) && other.doc_type === "COMMERCIAL_INVOICE") && partiesDiffer(a.consignee, b.consignee)) {
     issues.push({
       severity: "error",
       message: `${label}: consignee differs (${a.consignee} vs ${b.consignee})`,
@@ -393,7 +394,7 @@ export function crossCheck(
   }
 
   // ---- BOL export references vs invoice number ----
-  if (bol && other && bol.export_references && other.doc_number) {
+  if (bol && other?.doc_type === "COMMERCIAL_INVOICE" && bol.export_references && other.doc_number) {
     if (!exportReferenceMatches(bol.export_references, other.doc_number)) {
       issues.push({
         severity: "error",
@@ -441,7 +442,7 @@ export function crossCheck(
   for (const [lineA, lineB] of pairs) {
     if (!lineB) {
       issues.push({
-        severity: "error",
+        severity: "warn",
         message: `Line "${lineA.description}" is on the ${nameA} but not on the ${nameB}`,
         refs: [lineA.description],
       });
@@ -503,7 +504,7 @@ export function crossCheck(
 
   for (const lineB of unmatchedB) {
     issues.push({
-      severity: "error",
+      severity: "warn",
       message: `Line "${lineB.description}" is on the ${nameB} but not on the ${nameA}`,
       refs: [lineB.description],
     });
@@ -516,6 +517,67 @@ export function crossCheck(
   );
 
   const otherIssues = issues.filter((issue) => !quantityIssues.includes(issue));
+
+  return [...quantityIssues, ...otherIssues];
+}
+
+
+
+export function reconcileDocuments(documents: ExtractedDoc[]): Issue[] {
+  if (documents.length < 2) return [];
+
+  const ordered = [...documents];
+  const bolIndex = ordered.findIndex(
+    (doc) => doc.doc_type === "BILL_OF_LADING",
+  );
+
+  if (bolIndex > 0) {
+    const [bol] = ordered.splice(bolIndex, 1);
+    ordered.unshift(bol);
+  }
+
+  const issues: Issue[] = [];
+
+  for (let i = 0; i < ordered.length; i++) {
+    for (let j = i + 1; j < ordered.length; j++) {
+      const docA = ordered[i];
+      const docB = ordered[j];
+
+      const pairIssues = crossCheck(docA, docB);
+
+      // Tracking references can mean different things across
+      // document types, so do not automatically flag them.
+      const filtered = pairIssues.filter(
+        (issue) => !issue.message.includes(": tracking ID mismatch"),
+      );
+
+      // Do not compare line items when either document has
+      // no extracted line items.
+      const hasBothLineItemLists =
+        docA.line_items.length > 0 && docB.line_items.length > 0;
+
+      const safeIssues = hasBothLineItemLists
+        ? filtered
+        : filtered.filter(
+            (issue) =>
+              !issue.message.startsWith('Line "') &&
+              !issue.message.startsWith("Line "),
+          );
+
+      issues.push(...safeIssues);
+    }
+  }
+
+  const quantityIssues = issues.filter(
+    (issue) =>
+      issue.message.startsWith('Line "') &&
+      (issue.message.includes("package quantity (") ||
+        issue.message.includes("piece quantity (")),
+  );
+
+  const otherIssues = issues.filter(
+    (issue) => !quantityIssues.includes(issue),
+  );
 
   return [...quantityIssues, ...otherIssues];
 }

@@ -1,7 +1,13 @@
-"use client";
+﻿"use client";
 import { useState } from "react";
 
-type Finding = { field: string; document_1: string; document_2: string; confidence: string; note: string };
+type Finding = {
+  field: string;
+  documents: { name: string; value: string }[];
+  confidence: string;
+  note: string;
+};
+
 const HEAD = { fontFamily: '"Bahnschrift", "Segoe UI", system-ui, sans-serif' };
 
 export default function AiReview({ files }: { files: File[] }) {
@@ -9,18 +15,28 @@ export default function AiReview({ files }: { files: File[] }) {
   const [findings, setFindings] = useState<Finding[]>([]);
   const [msg, setMsg] = useState("");
 
-  if (files.length !== 2) return null;
+  if (files.length < 2 || files.length > 5) return null;
 
   async function run() {
     setState("loading");
     setMsg("");
+
     try {
       const fd = new FormData();
-      fd.append("file1", files[0]);
-      fd.append("file2", files[1]);
-      const res = await fetch("/api/review", { method: "POST", body: fd });
+
+      files.forEach((file) => {
+        fd.append("files", file);
+      });
+
+      const res = await fetch("/api/review", {
+        method: "POST",
+        body: fd,
+      });
+
       const json = await res.json();
+
       if (!res.ok) throw new Error(json.error ?? "Review failed");
+
       setFindings(json.findings ?? []);
       setState("done");
     } catch (e: any) {
@@ -34,36 +50,61 @@ export default function AiReview({ files }: { files: File[] }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p style={HEAD} className="text-lg font-semibold">AI full review</p>
-          <p className="text-sm text-slate-400">A second AI pass over every field. Suggestions only, please confirm.</p>
+          <p className="text-sm text-slate-400">
+            A second AI pass over all {files.length} documents. Suggestions only, please confirm.
+          </p>
         </div>
+
         <button
           onClick={run}
           disabled={state === "loading"}
           className="inline-flex items-center gap-2 rounded-lg border border-white/30 px-5 py-2.5 font-semibold text-white hover:bg-white/10 disabled:opacity-40"
         >
-          {state === "loading" && <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />}
+          {state === "loading" && (
+            <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+          )}
           {state === "loading" ? "Reviewing..." : state === "done" ? "Run again" : "Run AI review"}
         </button>
       </div>
 
-      {state === "error" && <p className="mt-4 text-sm text-red-300">{msg}</p>}
-      {state === "done" && findings.length === 0 && (
-        <p className="mt-4 text-sm text-emerald-300">The AI found nothing else to flag.</p>
+      {state === "error" && (
+        <p className="mt-4 text-sm text-red-300">{msg}</p>
       )}
+
+      {state === "done" && findings.length === 0 && (
+        <p className="mt-4 text-sm text-emerald-300">
+          The AI found nothing else to flag.
+        </p>
+      )}
+
       {state === "done" && findings.length > 0 && (
         <ul className="mt-4 divide-y divide-white/10">
           {findings.map((f, k) => (
             <li key={k} className="py-3">
               <div className="flex items-center gap-3">
                 <p style={HEAD} className="font-semibold">{f.field}</p>
-                <span className={"rounded-full px-2.5 py-0.5 text-xs " + (f.confidence === "likely" ? "bg-orange-500/20 text-orange-300" : "bg-amber-500/15 text-amber-200")}>
+                <span
+                  className={
+                    "rounded-full px-2.5 py-0.5 text-xs " +
+                    (f.confidence === "likely"
+                      ? "bg-orange-500/20 text-orange-300"
+                      : "bg-amber-500/15 text-amber-200")
+                  }
+                >
                   {f.confidence === "likely" ? "Likely issue" : "Worth checking"}
                 </span>
               </div>
-              <p className="mt-1 text-sm text-slate-300">
-                {f.document_1} <span className="text-slate-500">vs</span> {f.document_2}
-              </p>
-              <p className="mt-1 text-sm text-slate-400">{f.note}</p>
+
+              <div className="mt-2 space-y-1">
+                {(f.documents ?? []).map((doc, index) => (
+                  <p key={index} className="text-sm text-slate-300">
+                    <span className="text-slate-400">{doc.name}:</span>{" "}
+                    {doc.value}
+                  </p>
+                ))}
+              </div>
+
+              <p className="mt-2 text-sm text-slate-400">{f.note}</p>
             </li>
           ))}
         </ul>
