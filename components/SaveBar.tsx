@@ -1,9 +1,10 @@
-
+﻿
 "use client";
 import { useState } from "react";
 import Link from "next/link";
 import { downloadCsv, makeAudit } from "@/lib/exportCsv";
 import { downloadPdf } from "@/lib/exportPdf";
+import type { Finding } from "@/components/AiReview";
 
 type Issue = { severity: string; message: string };
 
@@ -14,7 +15,7 @@ type Result = {
 
 const BTN = "rounded-lg border border-white/30 px-5 py-2.5 font-semibold text-white hover:bg-white/10 disabled:opacity-40";
 
-export default function SaveBar({ results, cross }: { results: Result[]; cross: Issue[] }) {
+export default function SaveBar({ results, cross, aiFindings }: { results: Result[]; cross: Issue[]; aiFindings: Finding[] }) {
   const [state, setState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [msg, setMsg] = useState("");
 
@@ -28,6 +29,7 @@ export default function SaveBar({ results, cross }: { results: Result[]; cross: 
       body: JSON.stringify({
         documents: results.map((r) => ({ name: r.name, document: r.document })),
         discrepancies: cross,
+        aiFindings,
       }),
     });
     const json = await res.json();
@@ -41,11 +43,11 @@ export default function SaveBar({ results, cross }: { results: Result[]; cross: 
   }
 
   function exportCsv() {
-    downloadCsv(makeAudit(results.map((r) => ({ fileName: r.name, doc: r.document })), cross));
+    downloadCsv(makeAudit(results.map((r) => ({ fileName: r.name, doc: r.document })), cross, aiFindings));
   }
 
   function exportPdf() {
-    downloadPdf(makeAudit(results.map((r) => ({ fileName: r.name, doc: r.document })), cross));
+    downloadPdf(makeAudit(results.map((r) => ({ fileName: r.name, doc: r.document })), cross, aiFindings));
   }
 
   return (

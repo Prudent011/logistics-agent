@@ -1,4 +1,5 @@
-import type { ExtractedDoc } from "./schema";
+﻿import type { ExtractedDoc } from "./schema";
+import type { Finding } from "@/components/AiReview";
 
 
 export type AuditDoc = { fileName: string; doc: ExtractedDoc };
@@ -9,6 +10,7 @@ export type AuditData = {
   status: "Flagged" | "Matched";
   docs: AuditDoc[];
   discrepancies: AuditIssue[];
+  aiFindings: Finding[];
 };
 
 const NAMES: Record<string, string> = {
@@ -18,10 +20,10 @@ const NAMES: Record<string, string> = {
   PACKING_LIST: "Packing List",
 };
 
-export function makeAudit(docs: AuditDoc[], discrepancies: AuditIssue[]): AuditData {
+export function makeAudit(docs: AuditDoc[], discrepancies: AuditIssue[], aiFindings: Finding[] = []): AuditData {
   const trackingId = docs.map((d) => d.doc.tracking_id).find(Boolean) ?? "UNKNOWN";
   const status = discrepancies.some((d) => d.severity === "error") ? "Flagged" : "Matched";
-  return { generatedAt: new Date(), trackingId, status, docs, discrepancies };
+  return { generatedAt: new Date(), trackingId, status, docs, discrepancies, aiFindings };
 }
 
 const esc = (v: unknown) => {
@@ -102,6 +104,31 @@ export function buildAuditCsv(a: AuditData): string {
     );
   }
 
+  rows.push("");
+  rows.push(line([esc("AI REVIEW FINDINGS")]));
+
+  if (a.aiFindings.length === 0) {
+    rows.push(line([esc("No AI review findings recorded")]));
+  } else {
+    rows.push(line([
+      esc("#"),
+      esc("Field"),
+      esc("Confidence"),
+      esc("Documents and values"),
+      esc("Explanation"),
+    ]));
+
+    a.aiFindings.forEach((finding, i) =>
+      rows.push(line([
+        esc(i + 1),
+        esc(finding.field),
+        esc(finding.confidence),
+        esc((finding.documents ?? []).map((d) => `${d.name}: ${d.value}`).join(" | ")),
+        esc(finding.note),
+      ]))
+    );
+  }
+
   if (a.docs.length > 0) {
     rows.push("");
     rows.push(line([esc("LINE ITEMS BY DOCUMENT")]));
@@ -172,6 +199,7 @@ export function downloadCsv(a: AuditData) {
   el.remove();
   URL.revokeObjectURL(url);
 }
+
 
 
 

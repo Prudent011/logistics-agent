@@ -1,4 +1,4 @@
-import type { AuditData, AuditDoc } from "./exportCsv";
+﻿import type { AuditData, AuditDoc } from "./exportCsv";
 
 type RGB = [number, number, number];
 
@@ -207,6 +207,46 @@ export async function downloadPdf(a: AuditData) {
     after();
   }
 
+  // AI Review findings (suggestions requiring human confirmation)
+  title("AI Review findings");
+
+  if (a.aiFindings.length === 0) {
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.setTextColor(110, 110, 120);
+    doc.text("No AI review findings recorded.", M, y + 14);
+    y += 40;
+  } else {
+    autoTable(doc, {
+      startY: y,
+      head: [["#", "Field", "Confidence", "Documents and values", "Explanation"]],
+      body: a.aiFindings.map((finding, i) => [
+        String(i + 1),
+        finding.field,
+        finding.confidence,
+        (finding.documents ?? [])
+          .map((entry) => `${entry.name}: ${entry.value}`)
+          .join("\n"),
+        finding.note,
+      ]),
+      theme: "grid",
+      styles: {
+        ...tableStyles,
+        overflow: "linebreak",
+        cellWidth: "wrap",
+      },
+      headStyles,
+      columnStyles: {
+        0: { cellWidth: 22 },
+        1: { cellWidth: 65 },
+        2: { cellWidth: 58 },
+      },
+      margin: { left: M, right: M },
+    });
+
+    after();
+  }
+
   // Line items grouped by document
   title("Line items by document");
 
@@ -282,6 +322,7 @@ export async function downloadPdf(a: AuditData) {
     `audit-${a.trackingId.replace(/[^A-Za-z0-9_-]/g, "")}-${day}.pdf`,
   );
 }
+
 
 
 

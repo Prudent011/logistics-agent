@@ -1,16 +1,26 @@
-﻿"use client";
+
+"use client";
+
 import { useState } from "react";
 
-type Finding = {
+export type Finding = {
   field: string;
   documents: { name: string; value: string }[];
   confidence: string;
   note: string;
 };
 
-const HEAD = { fontFamily: '"Bahnschrift", "Segoe UI", system-ui, sans-serif' };
+const HEAD = {
+  fontFamily: '"Bahnschrift", "Segoe UI", system-ui, sans-serif',
+};
 
-export default function AiReview({ files }: { files: File[] }) {
+export default function AiReview({
+  files,
+  onFindingsChange,
+}: {
+  files: File[];
+  onFindingsChange: (findings: Finding[]) => void;
+}) {
   const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
   const [findings, setFindings] = useState<Finding[]>([]);
   const [msg, setMsg] = useState("");
@@ -20,6 +30,8 @@ export default function AiReview({ files }: { files: File[] }) {
   async function run() {
     setState("loading");
     setMsg("");
+    setFindings([]);
+    onFindingsChange([]);
 
     try {
       const fd = new FormData();
@@ -37,10 +49,17 @@ export default function AiReview({ files }: { files: File[] }) {
 
       if (!res.ok) throw new Error(json.error ?? "Review failed");
 
-      setFindings(json.findings ?? []);
+      const nextFindings: Finding[] = Array.isArray(json.findings)
+        ? json.findings
+        : [];
+
+      setFindings(nextFindings);
+      onFindingsChange(nextFindings);
       setState("done");
-    } catch (e: any) {
-      setMsg(e.message);
+    } catch (e: unknown) {
+      setFindings([]);
+      onFindingsChange([]);
+      setMsg(e instanceof Error ? e.message : "Review failed");
       setState("error");
     }
   }
@@ -49,9 +68,12 @@ export default function AiReview({ files }: { files: File[] }) {
     <section className="mt-8 rounded-xl border border-white/15 p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p style={HEAD} className="text-lg font-semibold">AI full review</p>
+          <p style={HEAD} className="text-lg font-semibold">
+            AI full review
+          </p>
           <p className="text-sm text-slate-400">
-            A second AI pass over all {files.length} documents. Suggestions only, please confirm.
+            A second AI pass over all {files.length} documents.
+            Suggestions only, please confirm.
           </p>
         </div>
 
@@ -63,7 +85,11 @@ export default function AiReview({ files }: { files: File[] }) {
           {state === "loading" && (
             <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
           )}
-          {state === "loading" ? "Reviewing..." : state === "done" ? "Run again" : "Run AI review"}
+          {state === "loading"
+            ? "Reviewing..."
+            : state === "done"
+              ? "Run again"
+              : "Run AI review"}
         </button>
       </div>
 
@@ -82,7 +108,9 @@ export default function AiReview({ files }: { files: File[] }) {
           {findings.map((f, k) => (
             <li key={k} className="py-3">
               <div className="flex items-center gap-3">
-                <p style={HEAD} className="font-semibold">{f.field}</p>
+                <p style={HEAD} className="font-semibold">
+                  {f.field}
+                </p>
                 <span
                   className={
                     "rounded-full px-2.5 py-0.5 text-xs " +
@@ -91,20 +119,26 @@ export default function AiReview({ files }: { files: File[] }) {
                       : "bg-amber-500/15 text-amber-200")
                   }
                 >
-                  {f.confidence === "likely" ? "Likely issue" : "Worth checking"}
+                  {f.confidence === "likely"
+                    ? "Likely issue"
+                    : "Worth checking"}
                 </span>
               </div>
 
               <div className="mt-2 space-y-1">
                 {(f.documents ?? []).map((doc, index) => (
                   <p key={index} className="text-sm text-slate-300">
-                    <span className="text-slate-400">{doc.name}:</span>{" "}
+                    <span className="text-slate-400">
+                      {doc.name}:
+                    </span>{" "}
                     {doc.value}
                   </p>
                 ))}
               </div>
 
-              <p className="mt-2 text-sm text-slate-400">{f.note}</p>
+              <p className="mt-2 text-sm text-slate-400">
+                {f.note}
+              </p>
             </li>
           ))}
         </ul>

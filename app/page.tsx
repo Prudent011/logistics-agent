@@ -4,7 +4,7 @@ import { useState } from "react";
 import type { ExtractedDoc } from "@/lib/schema";
 import { reconcileDocuments, type Issue } from "@/lib/validate";
 import SaveBar from "@/components/SaveBar";
-import AiReview from "@/components/AiReview";
+import AiReview, { type Finding } from "@/components/AiReview";
 
 type Result = {
   name: string;
@@ -111,6 +111,7 @@ export default function Home() {
   const [files, setFiles] = useState<File[]>([]);
   const [results, setResults] = useState<Result[]>([]);
   const [cross, setCross] = useState<Issue[]>([]);
+  const [aiFindings, setAiFindings] = useState<Finding[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -129,6 +130,7 @@ export default function Home() {
 
     setResults([]);
     setCross([]);
+    setAiFindings([]);
 
     if (selected.length > 5) {
       setFiles([]);
@@ -377,12 +379,13 @@ export default function Home() {
           </p>
         )}
 
-        <SaveBar results={results} cross={cross} />
+        <SaveBar results={results} cross={cross} aiFindings={aiFindings} />
 
         {results.length >= 2 && (
           <AiReview
             key={files.map((f) => f.name).join("|")}
             files={files}
+            onFindingsChange={setAiFindings}
           />
         )}
 
@@ -655,6 +658,9 @@ export default function Home() {
     </div>
   );
 }
+
+
+
 
 
 
